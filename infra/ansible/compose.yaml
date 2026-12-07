@@ -3,7 +3,8 @@ name: nusaedge-ansible
 
 x-target: &target
   image: nusaedge/target:local
-  mem_limit: 128m
+  # apt memasang paket butuh lebih dari 128 MB; terlalu sempit membuat proses di-kill.
+  mem_limit: 384m
   volumes:
     - public:/pub
 
