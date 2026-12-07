@@ -1,8 +1,8 @@
 # NusaEdge
 
-Lab infrastruktur multi-site (kantor pusat + cabang): firewall nftables, NAT, VPN WireGuard, DNS internal, load balancer TLS, monitoring, dan uji otomatis. Seluruhnya berupa kode dalam satu repository.
+Lab infrastruktur multi-site (kantor pusat + cabang): firewall nftables, NAT, VPN WireGuard, DNS internal, load balancer TLS, monitoring, alerting, log terpusat, IPS, dan uji otomatis. Seluruhnya berupa kode dalam satu repository.
 
-> **Status:** fase 1 lulus seluruh uji `tests/verify.py` di Docker Desktop (Windows) dan GitHub Actions. Dashboard Grafana belum diuji.
+> **Status:** fase 1 dan 2 lulus seluruh uji `tests/verify.py` di Docker Desktop (Windows). Dashboard Grafana dan pengiriman Telegram belum diuji.
 
 ## Kebutuhan
 
@@ -33,6 +33,22 @@ Coba portal dari kantor cabang:
 ```bash
 docker compose exec branch-client curl --cacert /pki/ca.crt https://portal.nusa.lab/
 ```
+
+## Log, alert, dan IPS
+
+```bash
+docker compose exec logserver tail -n 20 /logs/events.log   # log HAProxy, DNS, IPS
+docker compose exec logserver tail -n 20 /logs/alerts.log   # alert yang terkirim
+docker compose exec fw-hq nft list set inet nusa blocklist  # IP yang diblokir
+docker compose exec fw-hq nft flush set inet nusa blocklist # cabut semua blokir
+```
+
+### Notifikasi Telegram (opsional)
+
+1. Di Telegram, buka `@BotFather`, kirim `/newbot`, lalu simpan token-nya.
+2. Kirim satu pesan ke bot Anda, buka `https://api.telegram.org/bot<TOKEN>/getUpdates`, ambil nilai `chat.id`.
+3. Isi `TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID` di `.env`.
+4. Jalankan `docker compose up -d alertmanager`.
 
 ## Berhenti
 

@@ -42,8 +42,27 @@ fi
 
 # Ekspor counter paket yang ditolak firewall ke Prometheus.
 mkdir -p /run/nusa
+if [ "$SITE" = "hq" ]; then
+    syslogd -R 10.10.30.20:514
+fi
 (
+    known=""
     while true; do
+        if [ "$SITE" = "hq" ]; then
+            blocked=$(nft -j list set inet nusa blocklist | jq -r '
+                .nftables[] | .set // empty | .elem // [] | .[] |
+                if type == "object" then .elem.val else . end')
+            for ip in $blocked; do
+                case " $known " in
+                    *" $ip "*) ;;
+                    *) logger -t fw-hq "IPS: memblokir $ip (port scan)" ;;
+                esac
+            done
+            known=$(echo $blocked)
+            { echo "# TYPE nusa_blocked_ips gauge"
+              echo "nusa_blocked_ips $(echo $blocked | wc -w)"; } > /run/nusa/ips.tmp
+            mv /run/nusa/ips.tmp /run/nusa/ips.prom
+        fi
         nft -j list counters table inet nusa | jq -r '
             "# TYPE nusa_firewall_dropped_packets_total counter",
             (.nftables[] | .counter // empty |

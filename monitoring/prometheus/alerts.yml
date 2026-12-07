@@ -30,3 +30,8 @@ groups:
         for: 30s
         labels: { severity: warning }
         annotations: { summary: "Lonjakan paket ditolak di site {{ $labels.site }} (kemungkinan scanning)" }
+
+      - alert: PortScanBlocked
+        expr: nusa_blocked_ips > 0
+        labels: { severity: critical }
+        annotations: { summary: "IPS memblokir {{ $value }} alamat IP karena port scan" }

@@ -32,7 +32,7 @@ Sekolah, klinik, ritel, koperasi, dan UKM bercabang sering mengalami:
 |---|---|
 | Edge | Router/firewall HQ dan cabang: nftables, NAT, WireGuard |
 | Service | HAProxy (TLS, rate limit) → Nginx x2, DNS internal |
-| Observability | Prometheus, Blackbox exporter, Grafana |
+| Observability | Prometheus, Blackbox exporter, Alertmanager, server log, Grafana |
 | Automation | Docker Compose (fase 1), Terraform + Ansible (fase 3), GitHub Actions |
 
 Arsitektur client-server: klien cabang dan publik → load balancer → server aplikasi.
@@ -70,6 +70,9 @@ flowchart LR
     CL --> FWB
     FWB <==>|WireGuard 10.99.0.0/30| FW
     PROM --> BB
+    PROM --> AM[Alertmanager .13]
+    AM --> LOG[logserver .20]
+    LB & DNS & FW -.syslog.-> LOG
     GRAF --> PROM
 ```
 
@@ -88,10 +91,12 @@ Di fase 1 setiap segmen adalah Docker bridge terpisah. Itu mensimulasikan pemisa
 
 ### Matriks akses
 
+Server juga boleh mengirim syslog 514 ke server log di Management.
+
 | Dari \ Ke | DMZ | Server | Management | Cabang |
 |---|---|---|---|---|
 | Internet | 80, 443 | ✗ | ✗ | ✗ |
-| DMZ | - | 80, DNS | ✗ | ✗ |
+| DMZ | - | 80, DNS | syslog 514 | ✗ |
 | Cabang | 80, 443 | DNS | ✗ | - |
 | Management | 443, 8404 | DNS | - | ICMP, 9100 |
 
@@ -108,7 +113,10 @@ Di fase 1 setiap segmen adalah Docker bridge terpisah. Itu mensimulasikan pemisa
 | Nginx | Backend web | 1 |
 | Prometheus, Blackbox, Grafana | Metrik, pengujian dari sisi pengguna, visualisasi | 1 |
 | GitHub Actions | Setiap perubahan diuji pada lab utuh | 1 |
-| Alertmanager, Loki, Suricata | Notifikasi, log terpusat, IDS | 2 |
+| Alertmanager | Notifikasi alert, opsional ke Telegram | 2 |
+| Syslog + server log Python | Log terpusat yang sangat ringan | 2 |
+| nftables dynamic set | IPS: blokir otomatis port scanner | 2 |
+| Loki, Suricata | Pencarian log dan IDS berbasis signature (lebih berat) | opsional |
 | Terraform, Ansible | Provisioning dan konfigurasi VM | 3 |
 | k3s, Argo CD | Orkestrasi ringan dan GitOps | 4 |
 | Wazuh | SIEM (butuh RAM besar, sebaiknya VM terpisah/cloud) | 5 |
@@ -127,12 +135,14 @@ nusaedge/
 ├── services/
 │   ├── lb/                   # HAProxy
 │   ├── web/                  # Nginx
-│   └── dns/                  # dnsmasq
+│   ├── dns/                  # dnsmasq
+│   └── logserver/            # syslog + webhook alert
 ├── monitoring/
+│   ├── alertmanager/
 │   ├── prometheus/           # scrape config, alert rules
 │   ├── blackbox/
 │   └── grafana/              # datasource, dashboard
-├── security/                 # (fase 2) rule Suricata, skrip audit
+├── security/                 # (opsional) rule Suricata, skrip audit
 ├── infra/
 │   ├── terraform/            # (fase 3)
 │   └── ansible/              # (fase 3) roles: base, ssh_hardening, router
@@ -159,7 +169,7 @@ nusaedge/
 | Fase | Isi | Selesai jika | Kebutuhan tambahan (perkiraan) |
 |---|---|---|---|
 | **1. Fondasi** | Topologi, firewall, VPN, DNS, LB, monitoring, tes, CI | `tests/verify.py` lulus semua | RAM di bawah 1 GB untuk container (Grafana opsional), disk ±2 GB |
-| **2. Deteksi** | Alertmanager (notifikasi Telegram), Loki, Suricata di fw-hq | Port scan dari `outsider` memunculkan alert | RAM +1,5 GB |
+| **2. Deteksi** | Alertmanager, log terpusat, IPS nftables | Port scan dari `outsider` diblokir dan memunculkan alert | RAM +±50 MB |
 | **3. VM nyata** | 3-4 VM Ubuntu, VLAN, Ansible, SSH hardening, Terraform | `ansible-playbook` dua kali: run kedua tanpa perubahan | RAM 8 GB, disk 40 GB+ |
 | **4. Orkestrasi** | Backend pindah ke k3s, GitOps dengan Argo CD | Rolling update tanpa downtime | RAM +4 GB |
 | **5. Hybrid cloud & SIEM** | Satu site di VPS/cloud, Wazuh, backup dan disaster recovery | Restore dari backup teruji | VPS berbayar |
@@ -190,7 +200,9 @@ AllowGroups sshadmin
 
 **Security fase 1:** default deny, segmentasi, TLS 1.2+, HSTS, rate limit, VPN dengan kill switch, kunci dibuat saat runtime (tidak ada di Git), port dashboard hanya di `127.0.0.1`.
 
-**Alert:** target mati, probe gagal, backend keluar dari pool, sertifikat hampir habis, lonjakan paket ditolak. Di fase 1 alert terlihat di halaman Prometheus `/alerts`; pengiriman notifikasi masuk fase 2.
+**Alert:** target mati, probe gagal, backend keluar dari pool, sertifikat hampir habis, lonjakan paket ditolak. Alert dikirim Alertmanager ke server log, dan ke Telegram jika dikonfigurasi.
+
+**IPS:** sumber dari WAN yang melebihi batas percobaan ke port terlarang (burst 10, lalu 20/menit) diblokir 5 menit. Ini deteksi berbasis laju, bukan signature seperti Suricata. Alamat sumber yang dipalsukan bisa membuat IP lain ikut terblokir, sehingga di produksi perlu allowlist.
 
 **Keterbatasan yang perlu diketahui:**
 

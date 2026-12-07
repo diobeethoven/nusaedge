@@ -74,6 +74,18 @@ def all_one(query, expected):
     return len(result) == expected and all(r["value"][1] == "1" for r in result)
 
 
+def flush_ips():
+    for name in ("blocklist", "scanners"):
+        run("fw-hq", "nft", "flush", "set", "inet", "nusa", name)
+
+
+def log_has(name, *words):
+    _, out = run("logserver", "cat", f"/logs/{name}.log")
+    return any(all(w in line for w in words) for line in out.splitlines())
+
+
+flush_ips()  # bersihkan sisa blokir dari pengujian sebelumnya
+
 print("== VPN, DNS, load balancer ==")
 check("Tunnel WireGuard sudah handshake", handshake)
 check("Cabang me-resolve portal lewat DNS HQ",
@@ -118,10 +130,28 @@ finally:
 check("VPN pulih setelah router cabang restart", lambda: backends() == {"web1", "web2"}, 90)
 
 print("== Monitoring ==")
-check("Semua target scrape UP", lambda: all_one("up", 6), 90)
+check("Semua target scrape UP", lambda: all_one("up", 7), 90)
 check("Semua probe (HTTPS, DNS, cabang) sukses", lambda: all_one("probe_success", 3), 90)
 check("Metrik firewall tersedia",
       lambda: len(prometheus("nusa_firewall_dropped_packets_total")) == 4)
+
+print("== Log terpusat ==")
+check("Log load balancer sampai ke server log", lambda: log_has("events", "10.10.10.10", "haproxy"))
+check("Query DNS sampai ke server log", lambda: log_has("events", "10.10.20.53", "portal.nusa.lab"))
+
+print("== IPS dan notifikasi ==")
+try:
+    run("outsider", "sh", "-c", "for p in $(seq 8000 8030); do curl -s -m 0.2 http://10.10.20.11:$p/; done")
+    check("Port scanner diblokir: portal pun tidak bisa diakses",
+          lambda: run("outsider", *WAN_PORTAL)[0] != 0, 10)
+    check("Pengguna cabang tidak ikut terblokir", lambda: backends(2) is not None, 10)
+    check("Kejadian blokir tercatat di server log", lambda: log_has("events", "IPS", "10.10.0.66"))
+    check("Alert PortScanBlocked terkirim lewat Alertmanager",
+          lambda: log_has("alerts", "FIRING", "PortScanBlocked"), 90)
+finally:
+    flush_ips()
+check("Setelah blokir dicabut, portal bisa diakses lagi",
+      lambda: "dilayani oleh" in run("outsider", *WAN_PORTAL)[1])
 
 print()
 if failures:

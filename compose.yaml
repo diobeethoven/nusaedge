@@ -142,6 +142,34 @@ services:
     networks:
       mgmt: { ipv4_address: 10.10.30.12 }
 
+  alertmanager:
+    build:
+      context: .
+      dockerfile: monitoring/alertmanager/Dockerfile
+    mem_limit: 48m
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    restart: unless-stopped
+    networks:
+      mgmt: { ipv4_address: 10.10.30.13 }
+      # Satu-satunya jalur internet, dipakai untuk mengirim notifikasi Telegram.
+      egress: { gw_priority: 1 }
+
+  logserver:
+    build:
+      context: .
+      dockerfile: services/logserver/Dockerfile
+    mem_limit: 48m
+    cap_add: [NET_ADMIN]
+    environment:
+      ROUTES: "10.10.10.0/24=10.10.30.254 10.10.20.0/24=10.10.30.254"
+    volumes:
+      - logs:/logs
+    restart: unless-stopped
+    networks:
+      mgmt: { ipv4_address: 10.10.30.20 }
+
   grafana:
     image: grafana/grafana:12.1.0
     # Opsional: docker compose --profile dashboard up -d
@@ -212,8 +240,10 @@ networks:
   branch:
     <<: *labnet
     ipam: { config: [{ subnet: 10.20.10.0/24 }] }
+  egress:
 
 volumes:
+  logs:
   pki-ca:
   pki-lb:
   pki-public:
