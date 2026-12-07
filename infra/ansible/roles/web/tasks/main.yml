@@ -3,8 +3,9 @@
     name: nginx
     state: present
     install_recommends: false
+    # Tanpa cache_valid_time: daftar paket yang kosong tetapi baru dibuat
+    # akan dianggap masih segar sehingga paket "tidak ditemukan".
     update_cache: true
-    cache_valid_time: 3600
 
 - name: Sembunyikan versi Nginx
   ansible.builtin.copy:
