@@ -9,10 +9,18 @@ COMPOSE = ["docker", "compose", "-f", str(pathlib.Path(__file__).resolve().with_
 failures = []
 
 
+def annotate(title, text):
+    """Tampilkan penyebab gagal di halaman ringkasan GitHub Actions."""
+    tail = chr(10).join(text.splitlines()[-30:])[-3000:]
+    escaped = tail.replace("%", "%25").replace(chr(10), "%0A")
+    print(f"::error title={title}::{escaped}", flush=True)
+
+
 def compose(*args, check=False):
     p = subprocess.run([*COMPOSE, *args], capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=600)
     if check and p.returncode:
+        annotate("compose " + " ".join(args), p.stdout + p.stderr)
         sys.exit(p.stdout + p.stderr)
     return p
 
@@ -83,10 +91,7 @@ for host in ("srv1", "srv2"):
 
 print()
 if failures:
-    # Anotasi agar penyebab gagal terlihat di halaman ringkasan GitHub Actions.
-    detail = "".join(first.stdout.splitlines(True)[-25:]).replace("%", "%25").replace("", "").replace("
-", "%0A")
-    print(f"::error title=Ansible::{', '.join(failures)}%0A{detail}")
+    annotate("Ansible", ", ".join(failures) + chr(10) + first.stdout + first.stderr)
     print(f"{len(failures)} pengujian gagal.")
     sys.exit(1)
 print("Semua pengujian lulus.")
