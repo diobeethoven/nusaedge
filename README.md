@@ -60,7 +60,7 @@ Bidang yang dicakup: **System Administration, DevOps, Infrastructure, Network, C
 
 **Manfaat:** bahan belajar jaringan dan DevOps yang bisa dipraktikkan, contoh rancangan untuk organisasi kecil, dan portfolio yang bisa didemokan langsung.
 
-## ⚙️ Fungsi dan fitur
+## 🔧 Fungsi dan fitur
 
 | Fungsi | Apa yang dilakukan | Teknologi |
 |---|---|---|
