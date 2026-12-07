@@ -31,3 +31,12 @@ jobs:
       - name: Log saat gagal
         if: failure()
         run: docker compose ps -a && docker compose logs --tail=100
+
+  ansible:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Uji hardening dan idempotensi Ansible
+        run: python3 infra/ansible/verify.py

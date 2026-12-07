@@ -1,0 +1,24 @@
+- name: Ambil daftar grup user Ansible
+  ansible.builtin.command: id -nG {{ ansible_user }}
+  register: admin_groups
+  changed_when: false
+
+- name: Cegah terkunci dari server
+  ansible.builtin.assert:
+    that: "'sshadmin' in admin_groups.stdout.split()"
+    fail_msg: "{{ ansible_user }} belum masuk grup sshadmin"
+    quiet: true
+
+# Nama 00- agar dibaca paling awal: sshd memakai nilai pertama yang ditemukan.
+- name: Pasang konfigurasi hardening
+  ansible.builtin.template:
+    src: hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/00-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload SSH
+
+- name: Terapkan sekarang
+  ansible.builtin.meta: flush_handlers

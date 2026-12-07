@@ -1,0 +1,11 @@
+# Contoh untuk VM Ubuntu/Debian sungguhan. Salin, sesuaikan, lalu jalankan:
+#   ansible-playbook -i inventory/vm.yml site.yml
+all:
+  vars:
+    ansible_user: deploy                          # user dengan sudo dan SSH key
+    ansible_ssh_private_key_file: ~/.ssh/id_ed25519
+  children:
+    webservers:
+      hosts:
+        srv1: { ansible_host: 192.0.2.11 }        # ganti dengan IP VM Anda
+        srv2: { ansible_host: 192.0.2.12 }

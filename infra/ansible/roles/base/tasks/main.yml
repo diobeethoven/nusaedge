@@ -1,0 +1,13 @@
+- name: Grup admin SSH tersedia
+  ansible.builtin.group:
+    name: sshadmin
+
+- name: User Ansible masuk grup admin SSH
+  ansible.builtin.user:
+    name: "{{ ansible_user }}"
+    groups: [sshadmin]
+    append: true
+
+# Grup baru dipakai pada sesi SSH berikutnya.
+- name: Muat ulang koneksi
+  ansible.builtin.meta: reset_connection

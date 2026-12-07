@@ -1,0 +1,31 @@
+# Lab Ansible ringan: satu control node dan dua server target (pengganti VM).
+name: nusaedge-ansible
+
+x-target: &target
+  image: nusaedge/target:local
+  mem_limit: 128m
+  volumes:
+    - public:/pub
+
+services:
+  srv1:
+    <<: *target
+    build: ./lab/target
+    hostname: srv1
+
+  srv2:
+    <<: *target
+    hostname: srv2
+
+  control:
+    build: ./lab/control
+    profiles: [tools]
+    mem_limit: 256m
+    volumes:
+      - ./:/ansible:ro
+      - keys:/keys
+      - public:/pub
+
+volumes:
+  keys:     # kunci privat, hanya di control node
+  public:   # kunci publik dan host key

@@ -1,0 +1,9 @@
+all:
+  vars:
+    ansible_user: deploy
+    ansible_ssh_private_key_file: /keys/id_ed25519
+  children:
+    webservers:
+      hosts:
+        srv1:
+        srv2:

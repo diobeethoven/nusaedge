@@ -1,0 +1,12 @@
+- name: Baseline dan hardening semua server
+  hosts: all
+  become: true
+  roles:
+    - base
+    - ssh_hardening
+
+- name: Server web
+  hosts: webservers
+  become: true
+  roles:
+    - web

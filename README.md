@@ -2,7 +2,7 @@
 
 Lab infrastruktur multi-site (kantor pusat + cabang): firewall nftables, NAT, VPN WireGuard, DNS internal, load balancer TLS, monitoring, alerting, log terpusat, IPS, dan uji otomatis. Seluruhnya berupa kode dalam satu repository.
 
-> **Status:** fase 1 dan 2 lulus seluruh uji `tests/verify.py` di Docker Desktop (Windows). Dashboard Grafana dan pengiriman Telegram belum diuji.
+> **Status:** fase 1-3 lulus uji otomatis. Dashboard Grafana, pengiriman Telegram, dan playbook pada VM sungguhan belum diuji.
 
 ## Kebutuhan
 
@@ -49,6 +49,18 @@ docker compose exec fw-hq nft flush set inet nusa blocklist # cabut semua blokir
 2. Kirim satu pesan ke bot Anda, buka `https://api.telegram.org/bot<TOKEN>/getUpdates`, ambil nilai `chat.id`.
 3. Isi `TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID` di `.env`.
 4. Jalankan `docker compose up -d alertmanager`.
+
+## Ansible: konfigurasi dan hardening server
+
+Dua server Debian (container pengganti VM) yang awalnya sengaja lemah, lalu diperbaiki Ansible. Lab ini terpisah dari lab jaringan.
+
+```bash
+python infra/ansible/verify.py     # reset lab, jalankan playbook, uji hasilnya
+docker compose -f infra/ansible/compose.yaml run --rm control                  # jalankan playbook lagi
+docker compose -f infra/ansible/compose.yaml --profile tools down -v           # hapus lab Ansible
+```
+
+Untuk VM sungguhan, salin `infra/ansible/inventory/vm.example.yml` dan sesuaikan alamatnya.
 
 ## Berhenti
 

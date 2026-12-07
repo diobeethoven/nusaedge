@@ -145,7 +145,7 @@ nusaedge/
 ├── security/                 # (opsional) rule Suricata, skrip audit
 ├── infra/
 │   ├── terraform/            # (fase 3)
-│   └── ansible/              # (fase 3) roles: base, ssh_hardening, router
+│   └── ansible/              # roles: base, ssh_hardening, web
 ├── kubernetes/               # (fase 4)
 ├── tests/verify.py
 ├── docs/
@@ -170,7 +170,8 @@ nusaedge/
 |---|---|---|---|
 | **1. Fondasi** | Topologi, firewall, VPN, DNS, LB, monitoring, tes, CI | `tests/verify.py` lulus semua | RAM di bawah 1 GB untuk container (Grafana opsional), disk ±2 GB |
 | **2. Deteksi** | Alertmanager, log terpusat, IPS nftables | Port scan dari `outsider` diblokir dan memunculkan alert | RAM +±50 MB |
-| **3. VM nyata** | 3-4 VM Ubuntu, VLAN, Ansible, SSH hardening, Terraform | `ansible-playbook` dua kali: run kedua tanpa perubahan | RAM 8 GB, disk 40 GB+ |
+| **3. Otomasi server** | Ansible: baseline, SSH hardening, web (target container; VM opsional) | Run kedua `ansible-playbook` tanpa perubahan | RAM +±300 MB |
+| **3b. VM nyata** | 3-4 VM Ubuntu, VLAN, Terraform | Playbook fase 3 berjalan di VM | RAM 8 GB, disk 40 GB+ |
 | **4. Orkestrasi** | Backend pindah ke k3s, GitOps dengan Argo CD | Rolling update tanpa downtime | RAM +4 GB |
 | **5. Hybrid cloud & SIEM** | Satu site di VPS/cloud, Wazuh, backup dan disaster recovery | Restore dari backup teruji | VPS berbayar |
 

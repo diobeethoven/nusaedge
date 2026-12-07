@@ -1,0 +1,35 @@
+- name: Nginx terpasang
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Sembunyikan versi Nginx
+  ansible.builtin.copy:
+    dest: /etc/nginx/conf.d/hardening.conf
+    content: "server_tokens off;\n"
+    mode: "0644"
+  # Debian sudah memuat "server_tokens" di nginx.conf; baris itu dinonaktifkan di bawah.
+  notify: Reload Nginx
+
+- name: Hindari server_tokens ganda
+  ansible.builtin.lineinfile:
+    path: /etc/nginx/nginx.conf
+    regexp: '^(\s*)(server_tokens\s.*)$'
+    line: '\1# \2'
+    backrefs: true
+  notify: Reload Nginx
+
+- name: Halaman server
+  ansible.builtin.template:
+    src: index.html.j2
+    dest: /var/www/html/index.html
+    mode: "0644"
+
+- name: Nginx berjalan
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true
