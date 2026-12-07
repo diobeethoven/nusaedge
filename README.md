@@ -2,12 +2,25 @@
 
 Lab infrastruktur multi-site (kantor pusat + cabang): firewall nftables, NAT, VPN WireGuard, DNS internal, load balancer TLS, monitoring, alerting, log terpusat, IPS, dan uji otomatis. Seluruhnya berupa kode dalam satu repository.
 
-> **Status:** fase 1-3 lulus uji otomatis. Dashboard Grafana, pengiriman Telegram, dan playbook pada VM sungguhan belum diuji.
+> **Status:** seluruh modul lulus uji otomatis dalam versi lab ringan. Belum diuji: dashboard Grafana, pengiriman Telegram, playbook pada VM sungguhan, dan `terraform apply` ke cloud sungguhan.
 
 ## Kebutuhan
 
 - Docker Engine 28 atau lebih baru (Docker Desktop di Windows/macOS, atau Linux)
 - Python 3.9+ untuk pengujian
+
+## Modul dan pengujian
+
+Setiap lab berdiri sendiri; jalankan satu per satu agar ringan.
+
+| Modul | Perintah uji |
+|---|---|
+| Jaringan multi-site, monitoring, IPS, korelasi log | `docker compose up -d --build` lalu `python tests/verify.py` |
+| Backup dan disaster recovery (menghapus volume lab utama) | `python ops/verify_dr.py` |
+| VLAN 802.1Q | `python network/vlan/verify.py` |
+| Ansible hardening | `python infra/ansible/verify.py` |
+| Kubernetes (k3s, RAM ±500 MB) | `python kubernetes/verify.py` |
+| Terraform (tanpa akun cloud) | lihat di bawah |
 
 ## Menjalankan
 
@@ -39,6 +52,7 @@ docker compose exec branch-client curl --cacert /pki/ca.crt https://portal.nusa.
 ```bash
 docker compose exec logserver tail -n 20 /logs/events.log   # log HAProxy, DNS, IPS
 docker compose exec logserver tail -n 20 /logs/alerts.log   # alert yang terkirim
+docker compose exec logserver tail -n 20 /logs/incidents.log # hasil korelasi log
 docker compose exec fw-hq nft list set inet nusa blocklist  # IP yang diblokir
 docker compose exec fw-hq nft flush set inet nusa blocklist # cabut semua blokir
 ```
@@ -61,6 +75,31 @@ docker compose -f infra/ansible/compose.yaml --profile tools down -v           #
 ```
 
 Untuk VM sungguhan, salin `infra/ansible/inventory/vm.example.yml` dan sesuaikan alamatnya.
+
+## Kubernetes
+
+```bash
+python kubernetes/verify.py
+docker compose -f kubernetes/compose.yaml down -v    # matikan klaster
+```
+
+## Terraform
+
+Uji memakai provider tiruan, tanpa akun dan tanpa biaya:
+
+```bash
+cd infra/terraform
+terraform init -backend=false && terraform validate && terraform test
+```
+
+Membuat server sungguhan **berbayar**: set `DIGITALOCEAN_TOKEN`, lalu `terraform apply` dengan `ssh_public_key` dan `admin_cidrs`.
+
+## Backup
+
+```bash
+export BACKUP_PASSPHRASE='ganti-dengan-passphrase-panjang'
+python ops/backup.py backup backups/lab.enc
+```
 
 ## Berhenti
 

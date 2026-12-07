@@ -153,6 +153,14 @@ finally:
 check("Setelah blokir dicabut, portal bisa diakses lagi",
       lambda: "dilayani oleh" in run("outsider", *WAN_PORTAL)[1])
 
+print("== Korelasi log (insiden) ==")
+run("branch-client", "sh", "-c", "for i in $(seq 15); do dig +short +tries=1 nx$i.nusa.lab >/dev/null; done")
+check("Pengintaian DNS dikenali", lambda: log_has("incidents", "DNSRecon", "10.20.10.100"), 30)
+check("Blokir IPS tercatat sebagai insiden", lambda: log_has("incidents", "IPSBlock", "10.10.0.66"), 10)
+run("branch-client", "curl", "-s", "-o", "/dev/null", "--cacert", "/pki/ca.crt", f"{PORTAL}?n=[1-160]")
+check("Banjir request dikenali", lambda: log_has("incidents", "RateLimitAbuse", "10.20.10.100"), 30)
+check("Insiden diteruskan ke Alertmanager", lambda: log_has("alerts", "FIRING", "DNSRecon"), 60)
+
 print()
 if failures:
     print(f"{len(failures)} pengujian gagal.")

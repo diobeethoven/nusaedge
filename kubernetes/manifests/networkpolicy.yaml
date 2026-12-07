@@ -1,0 +1,22 @@
+# Default deny, lalu izinkan hanya pod berlabel access=web menuju aplikasi.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-web-clients
+spec:
+  podSelector:
+    matchLabels: { app: web }
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { access: web }
+      ports:
+        - port: 8080

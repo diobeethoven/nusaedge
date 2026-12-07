@@ -25,8 +25,14 @@ jobs:
       - name: Bangun dan jalankan lab
         run: docker compose up -d --build
 
+      - name: Unit test
+        run: python3 -m unittest discover -s tests -p "test_*.py"
+
       - name: Uji end-to-end
         run: python3 tests/verify.py
+
+      - name: Uji disaster recovery
+        run: python3 ops/verify_dr.py
 
       - name: Log saat gagal
         if: failure()
@@ -40,3 +46,32 @@ jobs:
 
       - name: Uji hardening dan idempotensi Ansible
         run: python3 infra/ansible/verify.py
+
+  vlan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 network/vlan/verify.py
+
+  kubernetes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 kubernetes/verify.py
+
+  terraform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.13.x"
+      - run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false
+          terraform validate
+          terraform test
+        working-directory: infra/terraform

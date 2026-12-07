@@ -78,7 +78,7 @@ flowchart LR
 
 ### Rencana alamat
 
-| Segmen | Subnet | VLAN (fase 3) | Gateway |
+| Segmen | Subnet | ID VLAN bila di perangkat fisik | Gateway |
 |---|---|---|---|
 | WAN | 10.10.0.0/24 | - | simulasi ISP |
 | DMZ | 10.10.10.0/24 | 10 | 10.10.10.254 |
@@ -87,7 +87,7 @@ flowchart LR
 | Cabang LAN | 10.20.10.0/24 | 110 | 10.20.10.254 |
 | Tunnel VPN | 10.99.0.0/30 | - | - |
 
-Di fase 1 setiap segmen adalah Docker bridge terpisah. Itu mensimulasikan pemisahan layer 2, **bukan** VLAN 802.1Q asli. VLAN asli masuk di fase 3 (Proxmox/VM).
+Di lab utama setiap segmen adalah Docker bridge terpisah, bukan VLAN. VLAN 802.1Q asli (tag, trunk, router-on-a-stick) ada di lab terpisah [`network/vlan/`](../network/vlan).
 
 ### Matriks akses
 
@@ -104,7 +104,7 @@ Server juga boleh mengirim syslog 514 ke server log di Management.
 
 | Teknologi | Alasan | Fase |
 |---|---|---|
-| Linux (Alpine di lab, Ubuntu Server di VM) | Ringan untuk lab, umum di produksi | 1, 3 |
+| Linux (Alpine, Debian) | Ringan untuk lab, umum di produksi | 1, 3 |
 | Docker Compose | Seluruh topologi muat di laptop | 1 |
 | nftables | Firewall Linux modern, aturan bisa di-review di Git | 1 |
 | WireGuard | VPN sederhana, cepat, konfigurasi kecil | 1 |
@@ -117,13 +117,14 @@ Server juga boleh mengirim syslog 514 ke server log di Management.
 | Syslog + server log Python | Log terpusat yang sangat ringan | 2 |
 | nftables dynamic set | IPS: blokir otomatis port scanner | 2 |
 | Loki, Suricata | Pencarian log dan IDS berbasis signature (lebih berat) | opsional |
-| Terraform, Ansible | Provisioning dan konfigurasi VM | 3 |
-| k3s, Argo CD | Orkestrasi ringan dan GitOps | 4 |
-| Wazuh | SIEM (butuh RAM besar, sebaiknya VM terpisah/cloud) | 5 |
+| Ansible | Konfigurasi dan hardening server | 3 |
+| Terraform | Provisioning site cloud, diuji dengan provider tiruan | 3 |
+| k3s, Kustomize | Orkestrasi ringan | 4 |
+| Korelasi log Python | Deteksi insiden tanpa SIEM berat | 5 |
+| OpenSSL | Backup terenkripsi | 5 |
+| Argo CD, Wazuh | GitOps dan SIEM penuh (butuh RAM besar) | belum |
 
 ## 7. Struktur monorepo
-
-Yang bertanda `(fase N)` belum dibuat.
 
 ```
 nusaedge/
@@ -131,7 +132,9 @@ nusaedge/
 ├── images/
 │   ├── common/routes.sh
 │   └── netbox/               # router, firewall, PKI, klien uji
-├── network/firewall/         # hq.nft, branch.nft
+├── network/
+│   ├── firewall/             # hq.nft, branch.nft
+│   └── vlan/                 # lab VLAN 802.1Q
 ├── services/
 │   ├── lb/                   # HAProxy
 │   ├── web/                  # Nginx
@@ -142,12 +145,12 @@ nusaedge/
 │   ├── prometheus/           # scrape config, alert rules
 │   ├── blackbox/
 │   └── grafana/              # datasource, dashboard
-├── security/                 # (opsional) rule Suricata, skrip audit
 ├── infra/
-│   ├── terraform/            # (fase 3)
+│   ├── terraform/            # site cloud + tes
 │   └── ansible/              # roles: base, ssh_hardening, web
-├── kubernetes/               # (fase 4)
-├── tests/verify.py
+├── kubernetes/               # k3s, manifest, tes
+├── ops/                      # backup dan disaster recovery
+├── tests/                    # uji end-to-end dan unit
 ├── docs/
 └── .github/workflows/ci.yml
 ```
@@ -162,7 +165,12 @@ nusaedge/
 | `services/web` | Aplikasi contoh dengan endpoint `/healthz` |
 | `services/dns` | Zona internal `nusa.lab` |
 | `monitoring` | Scrape, probe, alert, dashboard |
-| `tests` | Uji konektivitas, isolasi, failover, monitoring |
+| `services/logserver` | Log terpusat, korelasi insiden |
+| `network/vlan` | Segmentasi 802.1Q dan routing antar-VLAN |
+| `infra` | Hardening server (Ansible), provisioning cloud (Terraform) |
+| `kubernetes` | Deployment, NetworkPolicy, Pod Security, rolling update |
+| `ops` | Backup terenkripsi dan simulasi bencana |
+| `tests` | Uji konektivitas, isolasi, failover, monitoring, keamanan |
 
 ## 9. Implementasi bertahap
 
@@ -170,12 +178,11 @@ nusaedge/
 |---|---|---|---|
 | **1. Fondasi** | Topologi, firewall, VPN, DNS, LB, monitoring, tes, CI | `tests/verify.py` lulus semua | RAM di bawah 1 GB untuk container (Grafana opsional), disk ±2 GB |
 | **2. Deteksi** | Alertmanager, log terpusat, IPS nftables | Port scan dari `outsider` diblokir dan memunculkan alert | RAM +±50 MB |
-| **3. Otomasi server** | Ansible: baseline, SSH hardening, web (target container; VM opsional) | Run kedua `ansible-playbook` tanpa perubahan | RAM +±300 MB |
-| **3b. VM nyata** | 3-4 VM Ubuntu, VLAN, Terraform | Playbook fase 3 berjalan di VM | RAM 8 GB, disk 40 GB+ |
-| **4. Orkestrasi** | Backend pindah ke k3s, GitOps dengan Argo CD | Rolling update tanpa downtime | RAM +4 GB |
-| **5. Hybrid cloud & SIEM** | Satu site di VPS/cloud, Wazuh, backup dan disaster recovery | Restore dari backup teruji | VPS berbayar |
+| **3. Otomasi dan jaringan** | Ansible hardening, VLAN 802.1Q, Terraform | Playbook idempoten, antar-VLAN terisolasi, `terraform test` lulus | RAM +±300 MB |
+| **4. Orkestrasi** | k3s, NetworkPolicy, Pod Security | Rolling update tanpa downtime | RAM +±500 MB |
+| **5. Ketahanan** | Korelasi log, backup terenkripsi, disaster recovery | Volume dihapus lalu pulih identik | tidak signifikan |
 
-Perhatikan disk: fase 3 ke atas tidak muat jika ruang kosong di bawah 40 GB. Gunakan SSD eksternal atau mesin lain.
+**Belum dikerjakan** (butuh perangkat atau biaya tambahan): playbook pada VM/Proxmox sungguhan, `terraform apply` ke cloud, tunnel hybrid ke cloud, GitOps dengan Argo CD, SIEM penuh (Wazuh), IDS signature (Suricata).
 
 ## 10. Konfigurasi server dan networking
 
@@ -187,7 +194,7 @@ Perhatikan disk: fase 3 ke atas tidak muat jika ruang kosong di bawah 40 GB. Gun
 | Reverse proxy, load balancer | [`services/lb/haproxy.cfg`](../services/lb/haproxy.cfg) |
 | DNS | [`services/dns/dnsmasq.conf`](../services/dns/dnsmasq.conf) |
 
-Baseline SSH hardening untuk VM fase 3:
+Baseline SSH hardening ([template lengkap](../infra/ansible/roles/ssh_hardening/templates/hardening.conf.j2)):
 
 ```
 PermitRootLogin no
@@ -199,7 +206,7 @@ AllowGroups sshadmin
 
 ## 11. Security dan monitoring
 
-**Security fase 1:** default deny, segmentasi, TLS 1.2+, HSTS, rate limit, VPN dengan kill switch, kunci dibuat saat runtime (tidak ada di Git), port dashboard hanya di `127.0.0.1`.
+**Security jaringan:** default deny, segmentasi, TLS 1.2+, HSTS, rate limit, VPN dengan kill switch, kunci dibuat saat runtime (tidak ada di Git), port dashboard hanya di `127.0.0.1`.
 
 **Alert:** target mati, probe gagal, backend keluar dari pool, sertifikat hampir habis, lonjakan paket ditolak. Alert dikirim Alertmanager ke server log, dan ke Telegram jika dikonfigurasi.
 
@@ -210,7 +217,7 @@ AllowGroups sshadmin
 - Container memakai `NET_ADMIN` untuk memasang rute.
 - WAN hanya simulasi dan tidak tersambung ke internet (masquerade Docker dimatikan).
 - Network lab memakai mode `nat-unprotected`. Jangan jalankan di host Linux yang terpapar jaringan tidak tepercaya.
-- Redundansi baru ada di server web. fw-hq, load balancer, dan DNS masih single point of failure; fase 3 menambahkan keepalived/VRRP.
+- Redundansi baru ada di server web. fw-hq, load balancer, dan DNS masih single point of failure (rencana: keepalived/VRRP).
 
 ## 12. Skenario pengujian dan demonstrasi
 
@@ -235,7 +242,7 @@ docker compose stop web1
 | 1 | Menengah | 1-2 minggu untuk memahami dan memodifikasi |
 | 2 | Menengah-lanjut | 2 minggu |
 | 3 | Lanjut | 3-4 minggu |
-| 4-5 | Kompleks | 1-2 bulan |
+| 4-5 | Kompleks | 3-4 minggu |
 
 ## 14. Pengembangan ke depan
 

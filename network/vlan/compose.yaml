@@ -1,0 +1,43 @@
+# VLAN 802.1Q asli: semua node berada di satu "switch" (bridge trunk) dan
+# dipisahkan hanya oleh tag VLAN. Router melayani antar-VLAN (router-on-a-stick).
+name: nusaedge-vlan
+
+x-node: &node
+  image: nusaedge/netbox:local
+  cap_add: [NET_ADMIN]
+  mem_limit: 32m
+  init: true
+  command: ["sh", "/vlan/node.sh"]
+  volumes:
+    - ./:/vlan:ro
+  networks: [trunk]
+
+services:
+  router:
+    <<: *node
+    build:
+      context: ../..
+      dockerfile: images/netbox/Dockerfile
+    sysctls:
+      net.ipv4.ip_forward: "1"
+    environment: { ROLE: router }
+
+  staff1:
+    <<: *node
+    environment: { VLAN: "10", ADDR: 172.31.10.11/24, GATEWAY: 172.31.10.1 }
+
+  staff2:
+    <<: *node
+    environment: { VLAN: "10", ADDR: 172.31.10.12/24, GATEWAY: 172.31.10.1 }
+
+  server:
+    <<: *node
+    environment: { VLAN: "20", ADDR: 172.31.20.11/24, GATEWAY: 172.31.20.1 }
+
+  guest:
+    <<: *node
+    environment: { VLAN: "30", ADDR: 172.31.30.11/24, GATEWAY: 172.31.30.1 }
+
+networks:
+  trunk:
+    internal: true

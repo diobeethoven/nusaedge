@@ -1,0 +1,13 @@
+# Kebijakan antar-VLAN: staff -> server (HTTP) saja. Tamu terisolasi.
+table inet antarvlan {
+    chain input {
+        type filter hook input priority filter; policy drop;
+        iif "lo" accept
+        icmp type echo-request accept
+    }
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+        ct state established,related accept
+        iifname "eth0.10" oifname "eth0.20" tcp dport 80 accept
+    }
+}

@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: nusaedge
+resources:
+  - namespace.yaml
+  - web.yaml
+  - networkpolicy.yaml
+configMapGenerator:
+  # Nama ConfigMap berisi hash isi, sehingga perubahan halaman memicu rolling update.
+  - name: web-page
+    files:
+      - index.html

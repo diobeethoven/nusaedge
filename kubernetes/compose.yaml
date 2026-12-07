@@ -1,0 +1,17 @@
+# Klaster Kubernetes (k3s) satu node di dalam container, versi hemat resource.
+name: nusaedge-k8s
+
+services:
+  k3s:
+    image: rancher/k3s:v1.33.4-k3s1
+    command:
+      - server
+      - --disable=traefik
+      - --disable=servicelb
+      - --disable=metrics-server
+      - --disable=local-storage
+    privileged: true   # dibutuhkan k3s; jalankan hanya untuk lab
+    mem_limit: 1200m
+    tmpfs: [/run, /var/run]
+    volumes:
+      - ./manifests:/manifests:ro
