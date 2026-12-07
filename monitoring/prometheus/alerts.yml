@@ -1,0 +1,32 @@
+groups:
+  - name: nusaedge
+    rules:
+      - alert: TargetDown
+        expr: up == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations: { summary: "{{ $labels.instance }} tidak bisa di-scrape" }
+
+      - alert: ProbeFailed
+        expr: probe_success == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations: { summary: "Probe {{ $labels.job }} gagal ke {{ $labels.instance }}" }
+
+      - alert: BackendServerDown
+        expr: haproxy_server_status{proxy="web", state="UP"} == 0
+        for: 10s
+        labels: { severity: warning }
+        annotations: { summary: "Backend {{ $labels.server }} keluar dari load balancer" }
+
+      - alert: TLSCertExpiringSoon
+        expr: probe_ssl_earliest_cert_expiry - time() < 14 * 86400
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Sertifikat TLS habis kurang dari 14 hari" }
+
+      - alert: FirewallDropSpike
+        expr: rate(nusa_firewall_dropped_packets_total[1m]) > 5
+        for: 30s
+        labels: { severity: warning }
+        annotations: { summary: "Lonjakan paket ditolak di site {{ $labels.site }} (kemungkinan scanning)" }

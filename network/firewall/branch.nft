@@ -1,0 +1,40 @@
+# Firewall cabang. Variabel WAN/LAN diisi oleh router.sh.
+table inet nusa
+delete table inet nusa
+
+table inet nusa {
+    counter input {}
+    counter forward {}
+
+    chain input {
+        type filter hook input priority filter; policy drop;
+        iif "lo" accept
+        ct state established,related accept
+        ct state invalid drop
+        icmp type echo-request limit rate 10/second accept
+        iifname "wg0" ip saddr 10.10.30.10 tcp dport 9100 accept
+        counter name "input"
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+        ct state established,related accept
+        ct state invalid drop
+
+        iifname $LAN oifname "wg0" accept
+        iifname "wg0" oifname $LAN ip saddr 10.10.30.0/24 icmp type echo-request accept
+
+        # Kill switch: trafik ke HQ tidak boleh bocor lewat internet jika VPN mati.
+        iifname $LAN oifname $WAN ip daddr 10.10.0.0/16 counter name "forward" drop
+
+        # Internet lokal cabang
+        iifname $LAN oifname $WAN accept
+
+        counter name "forward"
+    }
+
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+        oifname $WAN ip saddr 10.20.10.0/24 masquerade
+    }
+}

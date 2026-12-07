@@ -1,0 +1,15 @@
+server_tokens off;
+
+server {
+    listen 80;
+    default_type text/plain;
+
+    location = /healthz {
+        access_log off;
+        return 200 "ok\n";
+    }
+
+    location / {
+        return 200 "NusaEdge portal - dilayani oleh $hostname\n";
+    }
+}

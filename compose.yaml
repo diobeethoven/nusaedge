@@ -1,0 +1,221 @@
+name: nusaedge
+
+x-router: &router
+  image: nusaedge/netbox:local
+  cap_add: [NET_ADMIN]
+  mem_limit: 64m
+  sysctls:
+    net.ipv4.ip_forward: "1"
+  restart: unless-stopped
+
+# nat-unprotected (Docker Engine 28+) mengizinkan container menjadi router
+# antar-network. Isolasi ditegakkan oleh firewall di fw-hq dan fw-branch.
+x-labnet: &labnet
+  driver: bridge
+  driver_opts:
+    com.docker.network.bridge.gateway_mode_ipv4: nat-unprotected
+    # NAT hanya boleh dilakukan router lab. Masquerade bawaan Docker merusak
+    # trafik hasil DNAT. Akibatnya WAN simulasi tidak tersambung ke internet.
+    com.docker.network.bridge.enable_ip_masquerade: "false"
+
+services:
+  pki-init:
+    build:
+      context: .
+      dockerfile: images/netbox/Dockerfile
+    image: nusaedge/netbox:local
+    command: ["pki-init.sh"]
+    mem_limit: 64m
+    network_mode: none
+    volumes:
+      - pki-ca:/pki/ca
+      - pki-lb:/pki/lb
+      - pki-public:/pki/public
+      - wg-hq:/wg/hq
+      - wg-branch:/wg/branch
+
+  fw-hq:
+    <<: *router
+    command: ["router.sh", "hq"]
+    depends_on:
+      pki-init: { condition: service_completed_successfully }
+    volumes:
+      - wg-hq:/wg:ro
+      - ./network/firewall:/etc/nusa:ro
+    networks:
+      wan: { ipv4_address: 10.10.0.10, gw_priority: 1 }
+      dmz: { ipv4_address: 10.10.10.254 }
+      srv: { ipv4_address: 10.10.20.254 }
+      mgmt: { ipv4_address: 10.10.30.254 }
+
+  fw-branch:
+    <<: *router
+    command: ["router.sh", "branch"]
+    depends_on:
+      pki-init: { condition: service_completed_successfully }
+    volumes:
+      - wg-branch:/wg:ro
+      - ./network/firewall:/etc/nusa:ro
+    networks:
+      wan: { ipv4_address: 10.10.0.20, gw_priority: 1 }
+      branch: { ipv4_address: 10.20.10.254 }
+
+  lb:
+    build:
+      context: .
+      dockerfile: services/lb/Dockerfile
+    mem_limit: 128m
+    depends_on:
+      pki-init: { condition: service_completed_successfully }
+    cap_add: [NET_ADMIN]
+    environment:
+      ROUTES: "default=10.10.10.254"
+    volumes:
+      - pki-lb:/pki:ro
+    restart: unless-stopped
+    networks:
+      dmz: { ipv4_address: 10.10.10.10 }
+
+  web1:
+    <<: &web
+      image: nusaedge/web:local
+      mem_limit: 48m
+      cap_add: [NET_ADMIN]
+      environment:
+        ROUTES: "default=10.10.20.254"
+      restart: unless-stopped
+    # Hanya web1 yang mem-build; dua build ke tag yang sama bisa bentrok.
+    build:
+      context: .
+      dockerfile: services/web/Dockerfile
+    hostname: web1
+    networks:
+      srv: { ipv4_address: 10.10.20.11 }
+
+  web2:
+    <<: *web
+    hostname: web2
+    networks:
+      srv: { ipv4_address: 10.10.20.12 }
+
+  dns:
+    build:
+      context: .
+      dockerfile: services/dns/Dockerfile
+    mem_limit: 32m
+    cap_add: [NET_ADMIN]
+    environment:
+      ROUTES: "default=10.10.20.254"
+    restart: unless-stopped
+    networks:
+      srv: { ipv4_address: 10.10.20.53 }
+
+  prometheus:
+    build:
+      context: .
+      dockerfile: monitoring/prometheus/Dockerfile
+    mem_limit: 192m
+    cap_add: [NET_ADMIN]
+    environment:
+      ROUTES: "10.10.10.0/24=10.10.30.254 10.99.0.0/30=10.10.30.254"
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    restart: unless-stopped
+    networks:
+      mgmt: { ipv4_address: 10.10.30.10 }
+
+  blackbox:
+    build:
+      context: .
+      dockerfile: monitoring/blackbox/Dockerfile
+    mem_limit: 48m
+    depends_on:
+      pki-init: { condition: service_completed_successfully }
+    cap_add: [NET_ADMIN]
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"
+    environment:
+      ROUTES: "10.10.10.0/24=10.10.30.254 10.10.20.0/24=10.10.30.254 10.20.10.0/24=10.10.30.254"
+    volumes:
+      - pki-public:/pki:ro
+    restart: unless-stopped
+    networks:
+      mgmt: { ipv4_address: 10.10.30.12 }
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    # Opsional: docker compose --profile dashboard up -d
+    profiles: [dashboard]
+    mem_limit: 384m
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?isi GRAFANA_ADMIN_PASSWORD di file .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/nusaedge.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    restart: unless-stopped
+    networks:
+      mgmt: { ipv4_address: 10.10.30.11 }
+
+  branch-client:
+    image: nusaedge/netbox:local
+    mem_limit: 32m
+    command: ["routes.sh", "sleep", "infinity"]
+    depends_on:
+      pki-init: { condition: service_completed_successfully }
+    cap_add: [NET_ADMIN]
+    environment:
+      ROUTES: "default=10.20.10.254"
+      RESOLVER: "10.10.20.53"
+    volumes:
+      - pki-public:/pki:ro
+    init: true
+    networks:
+      branch: { ipv4_address: 10.20.10.100 }
+
+  # Simulasi penyerang dari internet. Rute ke jaringan internal sengaja dipasang
+  # agar yang menghalangi benar-benar firewall, bukan ketiadaan rute.
+  outsider:
+    image: nusaedge/netbox:local
+    mem_limit: 32m
+    command: ["routes.sh", "sleep", "infinity"]
+    depends_on:
+      pki-init: { condition: service_completed_successfully }
+    cap_add: [NET_ADMIN]
+    environment:
+      ROUTES: "10.10.10.0/24=10.10.0.10 10.10.20.0/24=10.10.0.10 10.10.30.0/24=10.10.0.10"
+    volumes:
+      - pki-public:/pki:ro
+    init: true
+    networks:
+      wan: { ipv4_address: 10.10.0.66 }
+
+networks:
+  wan:
+    <<: *labnet
+    ipam: { config: [{ subnet: 10.10.0.0/24 }] }
+  dmz:
+    <<: *labnet
+    ipam: { config: [{ subnet: 10.10.10.0/24 }] }
+  srv:
+    <<: *labnet
+    ipam: { config: [{ subnet: 10.10.20.0/24 }] }
+  mgmt:
+    <<: *labnet
+    ipam: { config: [{ subnet: 10.10.30.0/24 }] }
+  branch:
+    <<: *labnet
+    ipam: { config: [{ subnet: 10.20.10.0/24 }] }
+
+volumes:
+  pki-ca:
+  pki-lb:
+  pki-public:
+  wg-hq:
+  wg-branch:

@@ -1,0 +1,45 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: routers
+    static_configs:
+      - targets: ["10.10.30.254:9100"]
+        labels: { site: hq }
+      - targets: ["10.99.0.2:9100"]
+        labels: { site: branch }
+
+  - job_name: haproxy
+    static_configs:
+      - targets: ["10.10.10.10:8404"]
+
+  - job_name: probe-https
+    metrics_path: /probe
+    params: { module: [https_portal] }
+    static_configs:
+      - targets: ["https://10.10.10.10/"]
+    relabel_configs: &blackbox
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 10.10.30.12:9115
+
+  - job_name: probe-dns
+    metrics_path: /probe
+    params: { module: [dns_portal] }
+    static_configs:
+      - targets: ["10.10.20.53"]
+    relabel_configs: *blackbox
+
+  - job_name: probe-branch
+    metrics_path: /probe
+    params: { module: [icmp] }
+    static_configs:
+      - targets: ["10.20.10.254"]
+    relabel_configs: *blackbox

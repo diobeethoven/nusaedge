@@ -1,0 +1,25 @@
+modules:
+  https_portal:
+    prober: http
+    timeout: 3s
+    http:
+      preferred_ip_protocol: ip4
+      headers:
+        Host: portal.nusa.lab
+      tls_config:
+        ca_file: /pki/ca.crt
+        server_name: portal.nusa.lab
+
+  dns_portal:
+    prober: dns
+    timeout: 3s
+    dns:
+      preferred_ip_protocol: ip4
+      query_name: portal.nusa.lab
+      query_type: A
+
+  icmp:
+    prober: icmp
+    timeout: 3s
+    icmp:
+      preferred_ip_protocol: ip4

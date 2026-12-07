@@ -1,0 +1,60 @@
+{
+  "uid": "nusaedge",
+  "title": "NusaEdge - Overview",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "time": { "from": "now-15m", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Layanan (probe)",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 6 },
+      "targets": [{ "refId": "A", "expr": "probe_success", "legendFormat": "{{job}}" }],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN" }, "1": { "text": "UP" } } }],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Backend load balancer",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 6 },
+      "targets": [{ "refId": "A", "expr": "haproxy_server_status{proxy=\"web\",state=\"UP\"}", "legendFormat": "{{server}}" }],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [{ "type": "value", "options": { "0": { "text": "DOWN" }, "1": { "text": "UP" } } }],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Paket ditolak firewall (per detik)",
+      "gridPos": { "x": 0, "y": 6, "w": 12, "h": 8 },
+      "targets": [{ "refId": "A", "expr": "rate(nusa_firewall_dropped_packets_total[1m])", "legendFormat": "{{site}} {{chain}}" }]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Trafik VPN (wg0)",
+      "gridPos": { "x": 12, "y": 6, "w": 12, "h": 8 },
+      "targets": [
+        { "refId": "A", "expr": "rate(node_network_receive_bytes_total{device=\"wg0\"}[1m])", "legendFormat": "{{site}} rx" },
+        { "refId": "B", "expr": "rate(node_network_transmit_bytes_total{device=\"wg0\"}[1m])", "legendFormat": "{{site}} tx" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "Bps" } }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Request HTTP ke load balancer (per detik)",
+      "gridPos": { "x": 0, "y": 14, "w": 24, "h": 8 },
+      "targets": [{ "refId": "A", "expr": "rate(haproxy_server_http_responses_total{proxy=\"web\"}[1m])", "legendFormat": "{{server}} {{code}}" }]
+    }
+  ]
+}

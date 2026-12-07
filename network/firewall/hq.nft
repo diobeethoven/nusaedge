@@ -1,0 +1,58 @@
+# Firewall HQ. Kebijakan: default deny, buka hanya alur yang dibutuhkan.
+# Variabel WAN/DMZ/SRV/MGMT diisi oleh router.sh.
+table inet nusa
+delete table inet nusa
+
+table inet nusa {
+    counter input {}
+    counter forward {}
+
+    chain input {
+        type filter hook input priority filter; policy drop;
+        iif "lo" accept
+        ct state established,related accept
+        ct state invalid drop
+        icmp type echo-request limit rate 10/second accept
+        iifname $WAN udp dport 51820 accept
+        iifname $MGMT ip saddr 10.10.30.10 tcp dport 9100 accept
+        counter name "input"
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+        ct state established,related accept
+        ct state invalid drop
+
+        # Publik -> load balancer (setelah DNAT)
+        iifname $WAN oifname $DMZ ip daddr 10.10.10.10 tcp dport { 80, 443 } accept
+
+        # DMZ -> backend dan DNS
+        iifname $DMZ oifname $SRV ip daddr { 10.10.20.11, 10.10.20.12 } tcp dport 80 accept
+        iifname $DMZ oifname $SRV ip daddr 10.10.20.53 meta l4proto { tcp, udp } th dport 53 accept
+
+        # Cabang (lewat VPN) -> portal dan DNS saja
+        iifname "wg0" oifname $DMZ ip daddr 10.10.10.10 tcp dport { 80, 443 } accept
+        iifname "wg0" oifname $SRV ip daddr 10.10.20.53 meta l4proto { tcp, udp } th dport 53 accept
+
+        # Monitoring
+        iifname $MGMT oifname $DMZ ip daddr 10.10.10.10 tcp dport { 443, 8404 } accept
+        iifname $MGMT oifname $SRV ip daddr 10.10.20.53 meta l4proto { tcp, udp } th dport 53 accept
+        iifname $MGMT oifname "wg0" icmp type echo-request accept
+        iifname $MGMT oifname "wg0" ip daddr 10.99.0.2 tcp dport 9100 accept
+
+        # Server boleh keluar untuk update lewat HTTPS
+        iifname $SRV oifname $WAN tcp dport 443 accept
+
+        counter name "forward"
+    }
+
+    chain prerouting {
+        type nat hook prerouting priority dstnat; policy accept;
+        iifname $WAN ip daddr 10.10.0.10 tcp dport { 80, 443 } dnat ip to 10.10.10.10
+    }
+
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+        oifname $WAN ip saddr { 10.10.10.0/24, 10.10.20.0/24 } masquerade
+    }
+}

@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Siapkan .env
+        run: |
+          cp .env.example .env
+          sed -i "s/^GRAFANA_ADMIN_PASSWORD=.*/GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)/" .env
+
+      - name: Validasi compose
+        run: docker compose config --quiet
+
+      - name: Bangun dan jalankan lab
+        run: docker compose up -d --build
+
+      - name: Uji end-to-end
+        run: python3 tests/verify.py
+
+      - name: Log saat gagal
+        if: failure()
+        run: docker compose ps -a && docker compose logs --tail=100

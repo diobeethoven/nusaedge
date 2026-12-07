@@ -1,0 +1,56 @@
+# NusaEdge
+
+Lab infrastruktur multi-site (kantor pusat + cabang): firewall nftables, NAT, VPN WireGuard, DNS internal, load balancer TLS, monitoring, dan uji otomatis. Seluruhnya berupa kode dalam satu repository.
+
+> **Status:** fase 1 lulus seluruh uji `tests/verify.py` di Docker Desktop (Windows) dan GitHub Actions. Dashboard Grafana belum diuji.
+
+## Kebutuhan
+
+- Docker Engine 28 atau lebih baru (Docker Desktop di Windows/macOS, atau Linux)
+- Python 3.9+ untuk pengujian
+
+## Menjalankan
+
+```bash
+cp .env.example .env          # lalu isi GRAFANA_ADMIN_PASSWORD
+docker compose up -d --build
+python tests/verify.py
+```
+
+Mode default hemat resource (tanpa Grafana). Untuk menyalakan dashboard:
+
+```bash
+docker compose --profile dashboard up -d
+```
+
+| Layanan | Alamat |
+|---|---|
+| Grafana, opsional (user `admin`) | http://localhost:3000 |
+| Prometheus dan alert | http://localhost:9090/alerts |
+
+Coba portal dari kantor cabang:
+
+```bash
+docker compose exec branch-client curl --cacert /pki/ca.crt https://portal.nusa.lab/
+```
+
+## Berhenti
+
+```bash
+docker compose --profile dashboard down        # hentikan, kunci dan sertifikat tetap ada
+docker compose --profile dashboard down -v     # hapus juga kunci dan sertifikat
+```
+
+## Dokumentasi
+
+- [Blueprint: arsitektur, topologi, roadmap, pengujian](docs/BLUEPRINT.md)
+
+## Troubleshooting
+
+| Gejala | Periksa |
+|---|---|
+| Container tidak saling terhubung lintas subnet | `docker version` harus 28+ |
+| `Pool overlaps` saat `up` | Subnet `10.10.x`/`10.20.x` sudah dipakai network lain |
+| Port 3000/9090 terpakai | Ubah `GRAFANA_PORT`/`PROMETHEUS_PORT` di `.env` |
+| Tunnel tidak handshake | `docker compose exec fw-branch wg show` |
+| Melihat aturan firewall | `docker compose exec fw-hq nft list table inet nusa` |
